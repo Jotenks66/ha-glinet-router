@@ -23,6 +23,7 @@ def test_client_ip_sensor() -> None:
 
     description = ClientSensorEntityDescription(
         key="ip_address",
+        source_field="ip",
         name="IP address",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda d: d.ip_address,
@@ -52,6 +53,7 @@ def test_client_sensor_reads_from_traffic_clients() -> None:
 
     description = ClientSensorEntityDescription(
         key="rx_rate",
+        source_field="rx",
         name="Download rate",
         entity_category=None,
         value_fn=lambda d: d.rx_rate,

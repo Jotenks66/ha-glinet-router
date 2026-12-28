@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -14,6 +15,10 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.glinet_router.const import DOMAIN
 from custom_components.glinet_router.coordinator import GLinetHub
 from custom_components.glinet_router.entities import sensor as sensor_platform
+from custom_components.glinet_router.entities.sensor_descriptions import (
+    CLIENT_BANDWIDTH_SENSORS,
+    CLIENT_DIAGNOSTIC_SENSORS,
+)
 from custom_components.glinet_router.models import ClientDeviceInfo
 
 ROUTER_MAC = "00:11:22:33:44:55"
@@ -115,8 +120,17 @@ async def test_only_integration_disabled_rates_are_enabled(
         disabled_by=er.RegistryEntryDisabler.USER,
     )
 
+    optional = _register(
+        hass,
+        entry,
+        f"{CURRENT}/limit_rx",
+        "phone_download_limit",
+        disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+    )
+
     await hub.async_initialize_hub()
 
+    assert registry.async_get(optional.entity_id).disabled_by is not None
     assert registry.async_get(by_integration.entity_id).disabled_by is None
     assert registry.async_get(by_user.entity_id).disabled_by is er.RegistryEntryDisabler.USER
 
@@ -135,7 +149,7 @@ async def test_own_traffic_device_does_not_make_a_client_known(
     assert set(hub.traffic_clients) == {PHONE}
 
 
-async def test_every_online_client_gets_enabled_sensors(
+async def test_sensors_follow_the_fields_the_router_reports(
     hass: HomeAssistant, entry: MockConfigEntry, hub: GLinetHub
 ) -> None:
     entry.runtime_data = hub
@@ -144,25 +158,59 @@ async def test_every_online_client_gets_enabled_sensors(
     added.clear()
 
     # The client only appears after setup, with discovery off.
-    await _poll(hub, {PHONE: {"mac": PHONE, "online": True, "rx": 5, "tx": 6, "total_rx": 1024}})
+    client = {"mac": PHONE, "online": True, "rx": 5, "total_rx": 1024, "ip": "", "tx": None}
+    await _poll(hub, {PHONE: client})
     await hass.async_block_till_done()
-
-    sensors = {sensor.unique_id: sensor for sensor in added}
-    assert set(sensors) == {
-        f"{CURRENT}/{key}"
-        for key in (
-            "rx_rate",
-            "tx_rate",
-            "total_rx",
-            "total_tx",
-            "daily_rx",
-            "daily_tx",
-            "ip_address",
-        )
+    assert {sensor.entity_description.key for sensor in added} == {
+        "rx_rate",
+        "total_rx",
+        "daily_rx",
     }
-    assert all(sensor.entity_registry_enabled_default for sensor in added)
-    assert sensors[f"{CURRENT}/total_rx"].extra_state_attributes == {"friendly": "1 KB"}
-    assert sensors[f"{CURRENT}/total_tx"].extra_state_attributes is None
+    assert added[0].unique_id == f"{CURRENT}/rx_rate"
+
+    # Unchanged fields add nothing; newly reported ones add only their sensor.
+    added.clear()
+    await _poll(hub, {PHONE: client})
+    await hass.async_block_till_done()
+    assert added == []
+    await _poll(hub, {PHONE: client | {"type": 1, "unheard_of": 1}})
+    await hass.async_block_till_done()
+    assert [sensor.entity_description.key for sensor in added] == ["connection"]
+    assert added[0].native_value == "5GHz"
+
+
+async def test_optional_fields_are_parsed(hub: GLinetHub) -> None:
+    client = {
+        "mac": PHONE,
+        "online": True,
+        "type": 99,
+        "limit_rx": "512.5",
+        "limit_tx": 0,
+        "online_time": "1700000000",
+    }
+    await _poll(hub, {PHONE: client})
+    device = hub.traffic_clients[PHONE]
+    values = {
+        description.key: description.value_fn(device) for description in CLIENT_DIAGNOSTIC_SENSORS
+    }
+    assert values == {
+        "ip_address": None,
+        "connection": None,
+        "limit_rx": 512.5,
+        "limit_tx": 0,
+        "online_since": datetime(2023, 11, 14, 22, 13, 20, tzinfo=UTC),
+    }
+
+    # Not a date, so do not show one.
+    await _poll(hub, {PHONE: client | {"online_time": 3600, "limit_rx": "n/a"}})
+    assert device.online_since is None
+    assert device.limit_rx is None
+
+
+def test_cleanup_recognises_every_client_sensor() -> None:
+    """A key missing here would be deleted at each start with discovery off."""
+    keys = {d.key for d in CLIENT_BANDWIDTH_SENSORS + CLIENT_DIAGNOSTIC_SENSORS}
+    assert keys == GLinetHub._CLIENT_TRAFFIC_SENSOR_KEYS
 
 
 async def test_tracked_client_offline_at_startup_still_gets_traffic_state(hub: GLinetHub) -> None:

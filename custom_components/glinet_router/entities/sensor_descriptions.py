@@ -34,7 +34,7 @@ from ..const import (
     WAN_INTERFACE_NAMES,
 )
 from ..coordinator import GLinetHub
-from ..models import ClientDeviceInfo, RepeaterState
+from ..models import ClientDeviceInfo, DeviceInterfaceType, RepeaterState
 from ..utils import get_first_int, get_first_value
 
 if TYPE_CHECKING:
@@ -765,13 +765,16 @@ FEATURE_SENSOR_MAP: dict[str, str] = {
 @dataclass(frozen=True, kw_only=True)
 class ClientSensorEntityDescription(SensorEntityDescription):
     entity_category: EntityCategory | None = EntityCategory.DIAGNOSTIC
-    value_fn: Callable[[ClientDeviceInfo], int | str | None]
+    # Field of `clients/get_list` the sensor needs; it is created once reported.
+    source_field: str
+    value_fn: Callable[[ClientDeviceInfo], int | float | str | datetime | None]
 
 
 CLIENT_BANDWIDTH_SENSORS: tuple[ClientSensorEntityDescription, ...] = (
     ClientSensorEntityDescription(
         translation_key="rx_rate",
         key="rx_rate",
+        source_field="rx",
         device_class=SensorDeviceClass.DATA_RATE,
         native_unit_of_measurement="B/s",
         state_class=SensorStateClass.MEASUREMENT,
@@ -781,6 +784,7 @@ CLIENT_BANDWIDTH_SENSORS: tuple[ClientSensorEntityDescription, ...] = (
     ClientSensorEntityDescription(
         translation_key="tx_rate",
         key="tx_rate",
+        source_field="tx",
         device_class=SensorDeviceClass.DATA_RATE,
         native_unit_of_measurement="B/s",
         state_class=SensorStateClass.MEASUREMENT,
@@ -790,6 +794,7 @@ CLIENT_BANDWIDTH_SENSORS: tuple[ClientSensorEntityDescription, ...] = (
     ClientSensorEntityDescription(
         translation_key="total_rx",
         key="total_rx",
+        source_field="total_rx",
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement="B",
         state_class=SensorStateClass.TOTAL_INCREASING,
@@ -799,6 +804,7 @@ CLIENT_BANDWIDTH_SENSORS: tuple[ClientSensorEntityDescription, ...] = (
     ClientSensorEntityDescription(
         translation_key="total_tx",
         key="total_tx",
+        source_field="total_tx",
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement="B",
         state_class=SensorStateClass.TOTAL_INCREASING,
@@ -808,6 +814,7 @@ CLIENT_BANDWIDTH_SENSORS: tuple[ClientSensorEntityDescription, ...] = (
     ClientSensorEntityDescription(
         translation_key="daily_rx",
         key="daily_rx",
+        source_field="total_rx",
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement="B",
         state_class=SensorStateClass.TOTAL,
@@ -817,6 +824,7 @@ CLIENT_BANDWIDTH_SENSORS: tuple[ClientSensorEntityDescription, ...] = (
     ClientSensorEntityDescription(
         translation_key="daily_tx",
         key="daily_tx",
+        source_field="total_tx",
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement="B",
         state_class=SensorStateClass.TOTAL,
@@ -830,8 +838,46 @@ CLIENT_DIAGNOSTIC_SENSORS: tuple[ClientSensorEntityDescription, ...] = (
     ClientSensorEntityDescription(
         translation_key="ip_address",
         key="ip_address",
+        source_field="ip",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda device: device.ip_address,
+    ),
+    ClientSensorEntityDescription(
+        translation_key="connection",
+        key="connection",
+        source_field="type",
+        value_fn=lambda device: (
+            None
+            if device.interface_type is DeviceInterfaceType.UNKNOWN
+            else device.interface_type.value
+        ),
+    ),
+    # Rarely needed, so available but disabled by default.
+    ClientSensorEntityDescription(
+        translation_key="limit_rx",
+        key="limit_rx",
+        source_field="limit_rx",
+        entity_registry_enabled_default=False,
+        device_class=SensorDeviceClass.DATA_RATE,
+        native_unit_of_measurement=UnitOfDataRate.KIBIBYTES_PER_SECOND,
+        value_fn=lambda device: device.limit_rx,
+    ),
+    ClientSensorEntityDescription(
+        translation_key="limit_tx",
+        key="limit_tx",
+        source_field="limit_tx",
+        entity_registry_enabled_default=False,
+        device_class=SensorDeviceClass.DATA_RATE,
+        native_unit_of_measurement=UnitOfDataRate.KIBIBYTES_PER_SECOND,
+        value_fn=lambda device: device.limit_tx,
+    ),
+    ClientSensorEntityDescription(
+        translation_key="online_since",
+        key="online_since",
+        source_field="online_time",
+        entity_registry_enabled_default=False,
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda device: device.online_since,
     ),
 )
 

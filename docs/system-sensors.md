@@ -45,8 +45,12 @@ Every online client reported by `clients/get_list` gets its own device with band
 | **Daily download** | derived | Bytes since local midnight (`TOTAL`, resets daily). |
 | **Daily upload** | derived | Bytes since local midnight (`TOTAL`, resets daily). |
 | **IP address** | `ip` | Current IP address of the client (diagnostic). |
+| **Connection** | `type` | How the client is connected, e.g. `LAN` or `5GHz` (diagnostic). |
+| **Download limit** / **Upload limit** | `limit_rx` / `limit_tx` | Speed limit in KiB/s, `0` for none (diagnostic). **Disabled by default.** |
+| **Online since** | `online_time` | GL.iNet does not document this field; shown only when it is a valid date (diagnostic). **Disabled by default.** |
 
-Rates and totals are `None` when the router omits those fields for a given client. Total and daily
+Each sensor is created the first time the router sends its source field for that client, so what you
+get depends on your model and firmware. No configuration or restart is needed. Total and daily
 counters are rounded to the nearest kilobyte so the recorder stores a row only when the value
 meaningfully changes.
 

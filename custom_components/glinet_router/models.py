@@ -571,6 +571,25 @@ class TrafficSim:
         )
 
 
+def _as_float(value: Any) -> float | None:
+    try:
+        return float(value)
+    except TypeError, ValueError:
+        return None
+
+
+def _as_timestamp(value: Any) -> datetime | None:
+    """Parse epoch seconds, ignoring values too small to be a date.
+
+    GL.iNet does not document ``online_time``; routers have been seen sending
+    epoch seconds as either a number or a string.
+    """
+    seconds = _as_float(value)
+    if seconds is None or not 1_000_000_000 <= seconds < 10_000_000_000:
+        return None
+    return dt_util.utc_from_timestamp(seconds)
+
+
 class ClientDeviceInfo:
     def __init__(self, mac: str, name: str | None = None) -> None:
         self._mac = mac
@@ -585,6 +604,10 @@ class ClientDeviceInfo:
         self._total_tx: int | None = None
         self._daily_rx: int | None = None
         self._daily_tx: int | None = None
+        self._limit_rx: float | None = None
+        self._limit_tx: float | None = None
+        self._online_since: datetime | None = None
+        self._reported_fields: set[str] = set()
         self._is_known = True
 
     def apply_update(self, dev_info: dict[str, Any] | None = None, consider_home: int = 0) -> None:
@@ -612,6 +635,12 @@ class ClientDeviceInfo:
             self._total_rx = get_first_int(dev_info, ("total_rx",))
             self._total_tx = get_first_int(dev_info, ("total_tx",))
             # Daily counters are owned by the hub (midnight baselines).
+            self._limit_rx = _as_float(dev_info.get("limit_rx"))
+            self._limit_tx = _as_float(dev_info.get("limit_tx"))
+            self._online_since = _as_timestamp(dev_info.get("online_time"))
+            self._reported_fields.update(
+                key for key, value in dev_info.items() if value not in (None, "")
+            )
         else:
             # No fresh device info from the router this poll cycle. Keep the
             # current connectivity state but let the consider_home grace
@@ -622,6 +651,7 @@ class ClientDeviceInfo:
 
         if not self._connected:
             self._ip_address = None
+            self._online_since = None
             self._rx_rate = 0 if self._rx_rate is not None else None
             self._tx_rate = 0 if self._tx_rate is not None else None
 
@@ -676,6 +706,25 @@ class ClientDeviceInfo:
     @property
     def daily_tx(self) -> int | None:
         return self._daily_tx
+
+    @property
+    def limit_rx(self) -> float | None:
+        """Download speed limit in KiB/s; 0 means no limit."""
+        return self._limit_rx
+
+    @property
+    def limit_tx(self) -> float | None:
+        """Upload speed limit in KiB/s; 0 means no limit."""
+        return self._limit_tx
+
+    @property
+    def online_since(self) -> datetime | None:
+        return self._online_since
+
+    @property
+    def reported_fields(self) -> set[str]:
+        """Every field the router has sent a value for since startup."""
+        return self._reported_fields
 
     @property
     def is_known(self) -> bool:

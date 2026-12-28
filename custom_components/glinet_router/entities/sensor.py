@@ -122,13 +122,14 @@ async def async_setup_entry(
 
     @callback
     def register_client_sensors() -> None:
-        # Bandwidth/IP sensors are registered for every online client the router
-        # reports (traffic_clients), not only devices opted into discovery/tracking.
+        # Runs on every poll, for every client the router reports and not only
+        # tracked ones. A sensor is created the first time the router sends the
+        # field behind it, so unsupported fields never produce empty sensors.
         new_entities: list[SensorEntity] = []
         for mac, device in hub.traffic_clients.items():
             for description in CLIENT_BANDWIDTH_SENSORS + CLIENT_DIAGNOSTIC_SENSORS:
                 unique_id = f"uid/client/{mac}/{description.key}"
-                if unique_id in tracked:
+                if unique_id in tracked or description.source_field not in device.reported_fields:
                     continue
                 tracked.add(unique_id)
                 new_entities.append(ClientSensor(hub, device, description))
@@ -146,14 +147,7 @@ async def async_setup_entry(
     entry.async_on_unload(
         async_dispatcher_connect(
             hub.hass,
-            hub.event_traffic_clients_updated,
-            register_client_sensors,
-        )
-    )
-    entry.async_on_unload(
-        async_dispatcher_connect(
-            hub.hass,
-            hub.event_device_added,
+            hub.event_device_updated,
             register_client_sensors,
         )
     )
@@ -479,11 +473,11 @@ class ClientSensor(GLinetEntity, SensorEntity):
 
     @property
     @override
-    def native_value(self) -> int | str | None:
+    def native_value(self) -> int | float | str | datetime | None:
         # Keep native B / B/s so stacked charts and history stay comparable.
         # Human-readable B/KB/MB lives on the `friendly` attribute.
         return cast(
-            "int | str | None",
+            "int | float | str | datetime | None",
             self.entity_description.value_fn(self._resolved_device()),  # type: ignore[attr-defined]
         )
 

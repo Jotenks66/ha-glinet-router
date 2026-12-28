@@ -273,6 +273,18 @@
       "daily_tx": {
         "name": "Daily upload"
       },
+      "connection": {
+        "name": "Connection"
+      },
+      "limit_rx": {
+        "name": "Download limit"
+      },
+      "limit_tx": {
+        "name": "Upload limit"
+      },
+      "online_since": {
+        "name": "Online since"
+      },
       "ip_address": {
         "name": "IP address"
       },

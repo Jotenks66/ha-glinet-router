@@ -406,7 +406,9 @@ async def test_sensor_platform_registers_client_sensors() -> None:
     from custom_components.glinet_router.models import ClientDeviceInfo
 
     hub = _sensor_hub()
-    hub.traffic_clients = {"aa:bb:cc:dd:ee:ff": ClientDeviceInfo("aa:bb:cc:dd:ee:ff", "Phone")}
+    device = ClientDeviceInfo("aa:bb:cc:dd:ee:ff", "Phone")
+    device.apply_update({"online": True, "ip": "10.0.0.5"})
+    hub.traffic_clients = {device.mac: device}
     add = MagicMock()
 
     await sensor_platform.async_setup_entry(MagicMock(), _entry(hub), add)
@@ -432,7 +434,9 @@ async def test_client_sensor_callback_skips_already_tracked() -> None:
     from custom_components.glinet_router.models import ClientDeviceInfo
 
     hub = _sensor_hub()
-    hub.tracked_devices = {"aa:bb:cc:dd:ee:ff": ClientDeviceInfo("aa:bb:cc:dd:ee:ff", "Phone")}
+    device = ClientDeviceInfo("aa:bb:cc:dd:ee:ff", "Phone")
+    device.apply_update({"online": True, "ip": "10.0.0.5"})
+    hub.traffic_clients = {device.mac: device}
     add = MagicMock()
     entry = _entry(hub)
     captured: dict[str, object] = {}
@@ -446,8 +450,10 @@ async def test_client_sensor_callback_skips_already_tracked() -> None:
     ):
         await sensor_platform.async_setup_entry(MagicMock(), entry, add)
 
-    handler = captured[hub.event_device_added]
+    handler = captured[hub.event_device_updated]
     before = sum(len(c.args[0]) for c in add.call_args_list)
+    names = [type(e).__name__ for c in add.call_args_list for e in c.args[0]]
+    assert names.count("ClientSensor") == 1
     handler()
     after = sum(len(c.args[0]) for c in add.call_args_list)
     assert after == before

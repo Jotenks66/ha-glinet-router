@@ -263,6 +263,10 @@ class GLinetHub(DataUpdateCoordinator[None]):
             "daily_rx",
             "daily_tx",
             "ip_address",
+            "connection",
+            "limit_rx",
+            "limit_tx",
+            "online_since",
         }
     )
 
@@ -323,6 +327,7 @@ class GLinetHub(DataUpdateCoordinator[None]):
         for unique_id, entry in sensors.items():
             if (
                 self._is_client_traffic_sensor(unique_id)
+                and unique_id.endswith(("/rx_rate", "/tx_rate"))
                 and entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION
             ):
                 entity_registry.async_update_entity(entry.entity_id, disabled_by=None)
@@ -1244,44 +1249,33 @@ class GLinetHub(DataUpdateCoordinator[None]):
             device.apply_update(dev_info)
             self._devices[device_mac] = device
 
-        new_traffic = self._sync_traffic_clients(connected_devices)
+        self._sync_traffic_clients(connected_devices)
 
         async_dispatcher_send(self.hass, self.event_device_updated)
         if new_device:
             async_dispatcher_send(self.hass, self.event_device_added)
-        if new_traffic:
-            async_dispatcher_send(self.hass, self.event_traffic_clients_updated)
 
         await self._async_cleanup_stale_devices()
 
-    def _sync_traffic_clients(self, connected_devices: dict[str, dict[str, Any]]) -> bool:
+    def _sync_traffic_clients(self, connected_devices: dict[str, dict[str, Any]]) -> None:
         """Keep per-client traffic state for every tracked or online client.
 
         Traffic sensors use this map and are not gated by Discover unknown devices.
-        Returns True when at least one new MAC was added.
         """
         consider_home = int(
             self._settings.get(CONF_CONSIDER_HOME, DEFAULT_CONSIDER_HOME.total_seconds())
         )
-        new_client = not self._devices.keys() <= self._traffic_clients.keys()
         self._traffic_clients.update(self._devices)
         for mac, info in connected_devices.items():
             if mac in self._devices:
                 continue
-            if mac not in self._traffic_clients:
-                device = ClientDeviceInfo(mac)
-                device.apply_update(info)
-                self._traffic_clients[mac] = device
-                new_client = True
-            else:
-                self._traffic_clients[mac].apply_update(info)
+            self._traffic_clients.setdefault(mac, ClientDeviceInfo(mac)).apply_update(info)
         for mac, device in self._traffic_clients.items():
             if mac not in connected_devices:
                 device.apply_update(None, consider_home)
 
         if self._refresh_daily_totals() and self.hass is not None:
             self.hass.async_create_task(self._async_save_daily_baselines())
-        return new_client
 
     async def _async_load_daily_baselines(self) -> None:
         self._daily_store = Store(
@@ -2811,10 +2805,6 @@ class GLinetHub(DataUpdateCoordinator[None]):
     @property
     def event_device_updated(self) -> str:
         return f"{DOMAIN}-device-update-{self._factory_mac}"
-
-    @property
-    def event_traffic_clients_updated(self) -> str:
-        return f"{DOMAIN}-traffic-clients-updated-{self._factory_mac}"
 
     @property
     def event_networks_updated(self) -> str:

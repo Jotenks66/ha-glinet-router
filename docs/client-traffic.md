@@ -15,6 +15,11 @@ For **every online client** the router reports:
 | **Daily download** | Since local midnight | B | Resets at midnight; auto for every client |
 | **Daily upload** | Since local midnight | B | Resets at midnight; auto for every client |
 | **IP address** | Current IP | — | Diagnostic |
+| **Connection** | `LAN`, `5GHz`, ... | — | Diagnostic |
+| **Download / Upload limit** | Speed limit, `0` for none | KiB/s | Diagnostic, disabled by default |
+| **Online since** | Reported online time | — | Diagnostic, disabled by default |
+
+Sensors are created automatically, the first time the router sends the matching field for a client.
 
 Native values stay in **B / B/s** so stacked charts can sum clients correctly. The `friendly` attribute (and dashboard axis formatters) show **B / KB / MB / GB** depending on magnitude.
 

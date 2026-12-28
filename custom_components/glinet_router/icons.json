@@ -58,6 +58,9 @@
       "connected_clients": {
         "default": "mdi:devices"
       },
+      "connection": {
+        "default": "mdi:lan-connect"
+      },
       "cpu_temp": {
         "default": "mdi:thermometer"
       },
@@ -88,6 +91,12 @@
       "ip_address": {
         "default": "mdi:ip-network-outline"
       },
+      "limit_rx": {
+        "default": "mdi:download-lock"
+      },
+      "limit_tx": {
+        "default": "mdi:upload-lock"
+      },
       "load_avg1": {
         "default": "mdi:cpu-64-bit"
       },
@@ -99,6 +108,9 @@
       },
       "memory_use": {
         "default": "mdi:memory"
+      },
+      "online_since": {
+        "default": "mdi:clock-check-outline"
       },
       "ovpn_server_users": {
         "default": "mdi:account-group"
