@@ -310,13 +310,17 @@ def test_async_setup_services_is_a_callback_taking_only_hass() -> None:
 
 
 def test_unique_ids_do_not_repeat_the_domain() -> None:
+    from custom_components.glinet_router.const import LEGACY_SENSOR_UNIQUE_ID_PREFIXES
+
+    # The registry migration has to name the prefixes it migrates away from.
+    allowed = {DOMAIN, *LEGACY_SENSOR_UNIQUE_ID_PREFIXES}
     offenders: list[str] = []
     for path in INTEGRATION.rglob("*.py"):
         tree = ast.parse(path.read_text())
         for node in ast.walk(tree):
             if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
                 continue
-            if node.value.startswith("glinet_") and node.value != DOMAIN:
+            if node.value.startswith("glinet_") and node.value not in allowed:
                 offenders.append(f"{path.name}:{node.value}")
     assert offenders == []
 

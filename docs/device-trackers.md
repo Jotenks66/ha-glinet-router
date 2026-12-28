@@ -8,6 +8,8 @@ Trackers are created **only if the device is already known to Home Assistant** t
 
 However, you can enable the **Discover unknown devices** option during integration setup or in the options flow. When enabled, the integration tracks every device seen by the router, regardless of its status in the Home Assistant device registry.
 
+Per-client **download/upload rate and total** sensors are registered for every online client even when Discover unknown devices is off. See [Client Traffic](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/client-traffic).
+
 To restrict which unknown devices are discovered, you can use the **Unknown Devices Filter Mode** (whitelist or blacklist). You can select devices from the dropdown (available in the options flow) or manually specify MAC addresses.
 
 ## Tracked Data

@@ -1,0 +1,190 @@
+# GL.iNet client traffic dashboard (Lovelace view)
+#
+# Uses only built-in history-graph + auto-entities (no ApexCharts).
+# That combo is reliable with many clients / new sensors.
+#
+# Prerequisite (HACS):
+#   - Auto-entities  https://github.com/thomasloven/lovelace-auto-entities
+#
+# Optional pies/stacked bars: see client-traffic-apex-optional.yaml
+
+title: Client traffic
+views:
+  - title: Client traffic
+    path: client-traffic
+    icon: mdi:lan
+    cards:
+      - type: vertical-stack
+        cards:
+          - type: markdown
+            content: |
+              ## Live rates
+              One line per client. Open the legend **More** for the full list.
+
+          - type: custom:auto-entities
+            unique: entity_id
+            show_empty: true
+            card:
+              type: history-graph
+              title: Download rate (6h)
+              hours_to_show: 6
+            filter:
+              include:
+                - entity_id: "*_download_rate"
+              exclude:
+                - entity_id: "*wan*"
+                - state: unavailable
+                - state: unknown
+              sort:
+                method: state
+                numeric: true
+                reverse: true
+
+          - type: custom:auto-entities
+            unique: entity_id
+            show_empty: true
+            card:
+              type: history-graph
+              title: Upload rate (6h)
+              hours_to_show: 6
+            filter:
+              include:
+                - entity_id: "*_upload_rate"
+              exclude:
+                - entity_id: "*wan*"
+                - state: unavailable
+                - state: unknown
+              sort:
+                method: state
+                numeric: true
+                reverse: true
+
+          - type: custom:auto-entities
+            unique: entity_id
+            show_empty: true
+            card:
+              type: entities
+              title: Download rate now
+              state_color: true
+            filter:
+              include:
+                - entity_id: "*_download_rate"
+                  options:
+                    type: attribute
+                    attribute: friendly
+              exclude:
+                - entity_id: "*wan*"
+                - state: unavailable
+                - state: unknown
+              sort:
+                method: state
+                numeric: true
+                reverse: true
+              max: 15
+
+          - type: custom:auto-entities
+            unique: entity_id
+            show_empty: true
+            card:
+              type: entities
+              title: Upload rate now
+              state_color: true
+            filter:
+              include:
+                - entity_id: "*_upload_rate"
+                  options:
+                    type: attribute
+                    attribute: friendly
+              exclude:
+                - entity_id: "*wan*"
+                - state: unavailable
+                - state: unknown
+              sort:
+                method: state
+                numeric: true
+                reverse: true
+              max: 15
+
+      - type: vertical-stack
+        cards:
+          - type: markdown
+            content: |
+              ## Today (midnight reset)
+              Daily download/upload from the integration. Values use the
+              human-readable `friendly` attribute (B / KB / MB / GB).
+
+          - type: custom:auto-entities
+            unique: entity_id
+            show_empty: true
+            card:
+              type: history-graph
+              title: Daily download (24h)
+              hours_to_show: 24
+            filter:
+              include:
+                - entity_id: "*_daily_download"
+              exclude:
+                - state: unavailable
+                - state: unknown
+              sort:
+                method: state
+                numeric: true
+                reverse: true
+
+          - type: custom:auto-entities
+            unique: entity_id
+            show_empty: true
+            card:
+              type: history-graph
+              title: Daily upload (24h)
+              hours_to_show: 24
+            filter:
+              include:
+                - entity_id: "*_daily_upload"
+              exclude:
+                - state: unavailable
+                - state: unknown
+              sort:
+                method: state
+                numeric: true
+                reverse: true
+
+          - type: custom:auto-entities
+            unique: entity_id
+            show_empty: true
+            card:
+              type: entities
+              title: Daily download totals
+              state_color: true
+            filter:
+              include:
+                - entity_id: "*_daily_download"
+                  options:
+                    type: attribute
+                    attribute: friendly
+              exclude:
+                - state: unavailable
+              sort:
+                method: state
+                numeric: true
+                reverse: true
+
+          - type: custom:auto-entities
+            unique: entity_id
+            show_empty: true
+            card:
+              type: entities
+              title: Daily upload totals
+              state_color: true
+            filter:
+              include:
+                - entity_id: "*_daily_upload"
+                  options:
+                    type: attribute
+                    attribute: friendly
+              exclude:
+                - state: unavailable
+              sort:
+                method: state
+                numeric: true
+                reverse: true

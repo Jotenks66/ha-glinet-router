@@ -1,0 +1,136 @@
+# Paste this as an extra view under your Server dashboard `views:`.
+# Prerequisite (HACS): Auto-entities
+#
+# Top: WAN total up/down rate (built-in history-graph, last 24h).
+#   To show MB/s: open each WAN rate sensor → ⚙️ → Unit of measurement → MB/s
+#   (history-graph follows the entity display unit; ApexCharts+auto-entities hangs).
+# Below: clients by current value, highest first (`friendly` B/KB/MB).
+
+  - title: Client traffic
+    path: client-traffic
+    icon: mdi:lan
+    type: sections
+    max_columns: 4
+    sections:
+      - type: grid
+        column_span: 4
+        cards:
+          - type: heading
+            heading: Total bandwidth
+            heading_style: title
+            icon: mdi:wan
+          - type: markdown
+            content: >
+              Graph uses the sensors' display unit. For **MB/s**, open
+              `WAN download rate` and `WAN upload rate` → ⚙️ → Unit → **MB/s**.
+          - type: custom:auto-entities
+            unique: true
+            show_empty: true
+            card:
+              type: history-graph
+              title: WAN download / upload (24h)
+              hours_to_show: 24
+            filter:
+              include:
+                - entity_id: "*_wan_download_rate"
+                - entity_id: "*_wan_upload_rate"
+            sort:
+              method: name
+
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Live rates
+            heading_style: title
+            icon: mdi:speedometer
+          - type: custom:auto-entities
+            unique: true
+            show_empty: true
+            card:
+              type: entities
+              title: Download now
+              state_color: true
+            filter:
+              include:
+                - entity_id: "*_download_rate"
+                  options:
+                    type: attribute
+                    attribute: friendly
+              exclude:
+                - entity_id: "*wan*"
+                - state: unavailable
+                - state: unknown
+            sort:
+              method: state
+              numeric: true
+              reverse: true
+          - type: custom:auto-entities
+            unique: true
+            show_empty: true
+            card:
+              type: entities
+              title: Upload now
+              state_color: true
+            filter:
+              include:
+                - entity_id: "*_upload_rate"
+                  options:
+                    type: attribute
+                    attribute: friendly
+              exclude:
+                - entity_id: "*wan*"
+                - state: unavailable
+                - state: unknown
+            sort:
+              method: state
+              numeric: true
+              reverse: true
+
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Today
+            heading_style: title
+            icon: mdi:calendar-today
+          - type: custom:auto-entities
+            unique: true
+            show_empty: true
+            card:
+              type: entities
+              title: Daily download
+              state_color: true
+            filter:
+              include:
+                - entity_id: "*_daily_download"
+                  options:
+                    type: attribute
+                    attribute: friendly
+              exclude:
+                - state: unavailable
+                - state: unknown
+            sort:
+              method: state
+              numeric: true
+              reverse: true
+          - type: custom:auto-entities
+            unique: true
+            show_empty: true
+            card:
+              type: entities
+              title: Daily upload
+              state_color: true
+            filter:
+              include:
+                - entity_id: "*_daily_upload"
+                  options:
+                    type: attribute
+                    attribute: friendly
+              exclude:
+                - state: unavailable
+                - state: unknown
+            sort:
+              method: state
+              numeric: true
+              reverse: true

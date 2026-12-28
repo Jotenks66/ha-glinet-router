@@ -61,6 +61,12 @@
       "cpu_temp": {
         "default": "mdi:thermometer"
       },
+      "daily_rx": {
+        "default": "mdi:download-network"
+      },
+      "daily_tx": {
+        "default": "mdi:upload-network"
+      },
       "data_limit": {
         "default": "mdi:database-off"
       },

@@ -10,7 +10,12 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTemperature
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfDataRate,
+    UnitOfTemperature,
+)
 from homeassistant.util.dt import utcnow
 
 from ..api.models import RouterStatus
@@ -375,7 +380,8 @@ HUB_SENSORS: tuple[HubSensorEntityDescription, ...] = (
         key="wan_download_rate",
         has_entity_name=True,
         device_class=SensorDeviceClass.DATA_RATE,
-        native_unit_of_measurement="B/s",
+        native_unit_of_measurement=UnitOfDataRate.BYTES_PER_SECOND,
+        suggested_unit_of_measurement=UnitOfDataRate.MEGABYTES_PER_SECOND,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda hub: _round_bytes(hub.current_traffic_download),
     ),
@@ -384,7 +390,8 @@ HUB_SENSORS: tuple[HubSensorEntityDescription, ...] = (
         key="wan_upload_rate",
         has_entity_name=True,
         device_class=SensorDeviceClass.DATA_RATE,
-        native_unit_of_measurement="B/s",
+        native_unit_of_measurement=UnitOfDataRate.BYTES_PER_SECOND,
+        suggested_unit_of_measurement=UnitOfDataRate.MEGABYTES_PER_SECOND,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda hub: _round_bytes(hub.current_traffic_upload),
     ),
@@ -765,19 +772,19 @@ CLIENT_BANDWIDTH_SENSORS: tuple[ClientSensorEntityDescription, ...] = (
     ClientSensorEntityDescription(
         translation_key="rx_rate",
         key="rx_rate",
-        entity_registry_enabled_default=False,
         device_class=SensorDeviceClass.DATA_RATE,
         native_unit_of_measurement="B/s",
         state_class=SensorStateClass.MEASUREMENT,
+        entity_category=None,
         value_fn=lambda device: device.rx_rate,
     ),
     ClientSensorEntityDescription(
         translation_key="tx_rate",
         key="tx_rate",
-        entity_registry_enabled_default=False,
         device_class=SensorDeviceClass.DATA_RATE,
         native_unit_of_measurement="B/s",
         state_class=SensorStateClass.MEASUREMENT,
+        entity_category=None,
         value_fn=lambda device: device.tx_rate,
     ),
     ClientSensorEntityDescription(
@@ -786,6 +793,7 @@ CLIENT_BANDWIDTH_SENSORS: tuple[ClientSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement="B",
         state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_category=None,
         value_fn=lambda device: _round_bytes(device.total_rx),
     ),
     ClientSensorEntityDescription(
@@ -794,7 +802,26 @@ CLIENT_BANDWIDTH_SENSORS: tuple[ClientSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement="B",
         state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_category=None,
         value_fn=lambda device: _round_bytes(device.total_tx),
+    ),
+    ClientSensorEntityDescription(
+        translation_key="daily_rx",
+        key="daily_rx",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        native_unit_of_measurement="B",
+        state_class=SensorStateClass.TOTAL,
+        entity_category=None,
+        value_fn=lambda device: _round_bytes(device.daily_rx),
+    ),
+    ClientSensorEntityDescription(
+        translation_key="daily_tx",
+        key="daily_tx",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        native_unit_of_measurement="B",
+        state_class=SensorStateClass.TOTAL,
+        entity_category=None,
+        value_fn=lambda device: _round_bytes(device.daily_tx),
     ),
 )
 

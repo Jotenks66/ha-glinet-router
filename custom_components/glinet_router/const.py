@@ -202,3 +202,9 @@ ATTR_INTERFACE = "interface"
 ATTR_SENSITIVITY = "sensitivity"
 ATTR_LEVEL = "level"
 ATTR_VAL = "val"
+
+# Sensor unique ID prefixes used before 1.7.0, mapped to their replacement.
+LEGACY_SENSOR_UNIQUE_ID_PREFIXES = {
+    "glinet_client_sensor/": "uid/client/",
+    "glinet_sensor/": "uid/",
+}

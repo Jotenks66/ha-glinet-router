@@ -15,7 +15,7 @@ The following capabilities are always available regardless of optional feature s
 - **Reboot Control**: Button to restart the router immediately.
 - **Device Tracking**: Monitors connected clients — MAC address, name/alias, IP address, interface type, and last-seen timestamp. Includes a cleanup mechanism for stale offline devices.
 - **Connected Clients Count**: Sensor showing total currently active tracked clients.
-- **Client Diagnostics**: Per-client download rate, upload rate, and IP address sensors attached to each tracked client device.
+- **Client Traffic Sensors**: Per-client download/upload rate, lifetime totals, and daily totals (local midnight reset) for every online client. Stacked charts and pies: [Client Traffic Dashboard](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/client-traffic-dashboard).
 - **Unknown Device Management**: Discover unknown devices, auto-cleanup rules, allow/blocklist controls, and manual MAC address entries. See [Unknown Device Management](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/unknown-devices).
 - **Firmware Updates**: Native Home Assistant firmware update entity with release notes when the router exposes them.
 - **Sanitized Diagnostics**: Safe diagnostic downloads masking sensitive data (MAC addresses, WiFi passwords, session IDs, and tokens).

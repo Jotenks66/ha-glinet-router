@@ -16,7 +16,7 @@ from ..const import FEATURE_CELLULAR, FEATURE_REPEATER
 from ..coordinator import GLinetHub
 from ..entity import GLinetEntity
 from ..models import ClientDeviceInfo
-from ..utils import channel_to_band
+from ..utils import channel_to_band, format_byte_value
 from .sensor_descriptions import (
     CELLULAR_TRAFFIC_SIM_PREFIX,
     CLIENT_BANDWIDTH_SENSORS,
@@ -122,8 +122,10 @@ async def async_setup_entry(
 
     @callback
     def register_client_sensors() -> None:
+        # Bandwidth/IP sensors are registered for every online client the router
+        # reports (traffic_clients), not only devices opted into discovery/tracking.
         new_entities: list[SensorEntity] = []
-        for mac, device in hub.tracked_devices.items():
+        for mac, device in hub.traffic_clients.items():
             for description in CLIENT_BANDWIDTH_SENSORS + CLIENT_DIAGNOSTIC_SENSORS:
                 unique_id = f"uid/client/{mac}/{description.key}"
                 if unique_id in tracked:
@@ -141,6 +143,13 @@ async def async_setup_entry(
     )
 
     register_client_sensors()
+    entry.async_on_unload(
+        async_dispatcher_connect(
+            hub.hass,
+            hub.event_traffic_clients_updated,
+            register_client_sensors,
+        )
+    )
     entry.async_on_unload(
         async_dispatcher_connect(
             hub.hass,
@@ -435,9 +444,11 @@ class SystemUptimeSensor(GLinetSensorBase):
         return self._current_value
 
 
-class ClientSensor(GLinetEntity, SensorEntity):
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
+_CLIENT_RATE_KEYS = frozenset({"rx_rate", "tx_rate"})
+_CLIENT_SIZE_KEYS = frozenset({"total_rx", "total_tx", "daily_rx", "daily_tx"})
 
+
+class ClientSensor(GLinetEntity, SensorEntity):
     def __init__(
         self,
         hub: GLinetHub,
@@ -459,14 +470,33 @@ class ClientSensor(GLinetEntity, SensorEntity):
     def unique_id(self) -> str:
         return f"uid/client/{self._device.mac}/{self.entity_description.key}"
 
+    def _resolved_device(self) -> ClientDeviceInfo:
+        self._device = self._hub.traffic_clients.get(
+            self._device.mac,
+            self._hub.tracked_devices.get(self._device.mac, self._device),
+        )
+        return self._device
+
     @property
     @override
     def native_value(self) -> int | str | None:
-        self._device = self._hub.tracked_devices.get(self._device.mac, self._device)
+        # Keep native B / B/s so stacked charts and history stay comparable.
+        # Human-readable B/KB/MB lives on the `friendly` attribute.
         return cast(
             "int | str | None",
-            self.entity_description.value_fn(self._device),  # type: ignore[attr-defined]
+            self.entity_description.value_fn(self._resolved_device()),  # type: ignore[attr-defined]
         )
+
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        key = self.entity_description.key
+        raw = self.native_value
+        if key in _CLIENT_RATE_KEYS and isinstance(raw, int):
+            return {"friendly": format_byte_value(raw, "data_rate")}
+        if key in _CLIENT_SIZE_KEYS and isinstance(raw, int):
+            return {"friendly": format_byte_value(raw, "data_size")}
+        return None
 
 
 class RepeaterChannelSensor(GLinetEntity, SensorEntity):

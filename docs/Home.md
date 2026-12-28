@@ -9,7 +9,7 @@ Welcome to the `glinet-router` documentation. This wiki is meant to help you fin
 The integration provides:
 
 - **Core router telemetry** — system load, memory/flash usage, CPU temperature, uptime, and WAN status for every detected interface.
-- **Device tracking & diagnostics** — connected clients with per-client bandwidth and IP address sensors.
+- **Device tracking & client traffic** — connected clients with per-client download/upload rate and total sensors (for every online client), plus optional device trackers.
 - **WiFi and hardware controls** — enable/disable individual SSIDs, toggle the system LED, run a fan test, or reboot the router.
 - **Optional modules** — cellular/modem status, repeater site surveys and saved networks, SMS send/receive, WireGuard & OpenVPN client/server toggles, Tailscale, ZeroTier, AdGuard Home, firewall rules & port forwards, KMWAN/MWAN3 multi-WAN policy, parental and access control, MCU battery & OLED configuration, and an API playground.
 - **Firmware updates** — a native Home Assistant update entity that pulls release notes from the router.
@@ -131,6 +131,8 @@ These pages cover what the integration provides, how to configure it, and how to
 - [Firmware Update](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/update-entity) - Native Home Assistant firmware update entity.
 - [Device Trackers](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/device-trackers) - Per-client device tracking.
 - [System Sensors](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/system-sensors) - CPU, load, memory, flash, WAN status, and client bandwidth sensors.
+- [Client Traffic](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/client-traffic) - Per-client bandwidth sensors and daily Utility Meters.
+- [Client Traffic Dashboard](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/client-traffic-dashboard) - Lovelace charts view (live rates + daily share pies).
 - [Core Switches](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/core-switches) - WiFi interface and system LED switches.
 - [Core Binary Sensors](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/core-binary-sensors) - Fan status and other core binary sensors.
 

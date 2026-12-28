@@ -30,6 +30,8 @@ def _hub_with_devices() -> GLinetHub:
     hub._host = "192.168.8.1"
     hub._devices = {"aa:bb:cc:dd:ee:ff": ClientDeviceInfo("aa:bb:cc:dd:ee:ff")}
     hub._devices["aa:bb:cc:dd:ee:ff"].apply_update({"online": True})
+    hub._traffic_clients = dict(hub._devices)
+    hub._daily_baselines = {}
     hub._all_connected_clients = {}
     hub._all_clients_raw = []
     hub._invoke_api = _invoke_api_empty_clients
@@ -37,7 +39,7 @@ def _hub_with_devices() -> GLinetHub:
         clients=types.SimpleNamespace(get_online=object(), get_list=object())
     )
     hub._entry = types.SimpleNamespace(entry_id="test_entry", async_on_unload=lambda fn: None)
-    hub.hass = object()
+    hub.hass = MagicMock()
     return hub
 
 
@@ -71,6 +73,37 @@ def test_router_traffic_includes_untracked_devices() -> None:
     assert hub.current_traffic_upload == 28
     assert hub.total_traffic_download == 150
     assert hub.total_traffic_upload == 280
+
+
+def test_refresh_daily_totals_anchors_baseline_and_tracks_delta(monkeypatch) -> None:
+    hub = GLinetHub.__new__(GLinetHub)
+    hub._daily_baselines = {}
+    device = ClientDeviceInfo("aa:bb:cc:dd:ee:ff")
+    device.apply_update({"online": True, "rx": 1, "tx": 2, "total_rx": 1000, "total_tx": 2000})
+    hub._traffic_clients = {device.mac: device}
+
+    monkeypatch.setattr(
+        "custom_components.glinet_router.coordinator.dt_util.now",
+        lambda: datetime(2026, 11, 16, 10, 0, tzinfo=UTC),
+    )
+
+    assert hub._refresh_daily_totals() is True
+    assert device.daily_rx == 0
+    assert device.daily_tx == 0
+    assert hub._daily_baselines[device.mac]["baseline_rx"] == 1000
+
+    device.apply_update({"online": True, "rx": 1, "tx": 2, "total_rx": 1500, "total_tx": 2600})
+    assert hub._refresh_daily_totals() is False
+    assert device.daily_rx == 500
+    assert device.daily_tx == 600
+
+    monkeypatch.setattr(
+        "custom_components.glinet_router.coordinator.dt_util.now",
+        lambda: datetime(2026, 11, 17, 0, 5, tzinfo=UTC),
+    )
+    assert hub._refresh_daily_totals() is True
+    assert device.daily_rx == 0
+    assert hub._daily_baselines[device.mac]["day"] == "2026-11-17"
 
 
 async def test_fetch_connected_devices_marks_existing_devices_away_on_empty_client_list(
@@ -1990,6 +2023,8 @@ async def test_fetch_connected_devices_respects_add_all_devices_option(monkeypat
     hub._settings = {CONF_ADD_ALL_DEVICES: True}
     hub._factory_mac = "00:00:00:00:00:00"
     hub._devices = {}
+    hub._traffic_clients = {}
+    hub._daily_baselines = {}
     hub._entry = types.SimpleNamespace(entry_id="test_entry", unique_id="unique_id")
     hub.hass = MagicMock()
     hub._all_clients_raw = []
@@ -2011,6 +2046,7 @@ async def test_fetch_connected_devices_respects_add_all_devices_option(monkeypat
 
     assert "11:22:33:44:55:66" in hub._devices
     assert hub._devices["11:22:33:44:55:66"].is_known is False
+    assert "11:22:33:44:55:66" in hub._traffic_clients
 
 
 async def test_online_client_count_reflects_actual_online_devices_with_zero_consider_home(
@@ -2026,6 +2062,8 @@ async def test_online_client_count_reflects_actual_online_devices_with_zero_cons
     hub._settings = {CONF_ADD_ALL_DEVICES: True}
     hub._factory_mac = "00:00:00:00:00:00"
     hub._devices = {}
+    hub._traffic_clients = {}
+    hub._daily_baselines = {}
     hub._entry = types.SimpleNamespace(entry_id="test_entry", unique_id="unique_id")
     hub.hass = MagicMock()
     hub._all_clients_raw = []
@@ -2080,6 +2118,8 @@ async def test_online_client_count_uses_raw_router_payload_when_discovery_disabl
     hub._settings = {CONF_ADD_ALL_DEVICES: False}
     hub._factory_mac = "00:00:00:00:00:00"
     hub._devices = {}
+    hub._traffic_clients = {}
+    hub._daily_baselines = {}
     hub._entry = types.SimpleNamespace(entry_id="test_entry", unique_id="unique_id")
     hub.hass = MagicMock()
     hub._all_clients_raw = []
@@ -2115,6 +2155,11 @@ async def test_online_client_count_uses_raw_router_payload_when_discovery_disabl
     await hub.fetch_connected_devices()
 
     assert hub._devices == {}
+    assert set(hub._traffic_clients) == {
+        "00:11:22:33:44:55",
+        "11:22:33:44:55:66",
+        "aa:bb:cc:dd:ee:ff",
+    }
     assert hub.online_client_count == 3
     assert len(hub._all_clients_raw) == 5
 
@@ -2129,6 +2174,8 @@ async def test_online_client_count_handles_string_online_field(monkeypatch) -> N
     hub._settings = {CONF_ADD_ALL_DEVICES: False}
     hub._factory_mac = "00:00:00:00:00:00"
     hub._devices = {}
+    hub._traffic_clients = {}
+    hub._daily_baselines = {}
     hub._entry = types.SimpleNamespace(entry_id="test_entry", unique_id="unique_id")
     hub.hass = MagicMock()
     hub._all_clients_raw = []
@@ -2157,6 +2204,7 @@ async def test_online_client_count_handles_string_online_field(monkeypatch) -> N
     await hub.fetch_connected_devices()
 
     assert hub.online_client_count == 1
+    assert "aa:bb:cc:dd:ee:ff" in hub._traffic_clients
 
 
 async def test_online_client_count_uses_raw_total_even_with_stale_tracked_devices(
@@ -2173,6 +2221,8 @@ async def test_online_client_count_uses_raw_total_even_with_stale_tracked_device
     hub._entry = types.SimpleNamespace(entry_id="test_entry", unique_id="unique_id")
     hub.hass = MagicMock()
     hub._all_clients_raw = []
+    hub._traffic_clients = {}
+    hub._daily_baselines = {}
 
     mock_dr = MagicMock()
     mock_dr.async_get_devices.return_value = []
@@ -2211,14 +2261,23 @@ async def test_async_initialize_hub_cleans_up_unknown_devices(monkeypatch) -> No
     hub._late_init_complete = True
     hub._factory_mac = "00:11:22:33:44:55"
     hub._sw_version = "4.7.19"
+    hub._traffic_clients = {}
+    hub._daily_baselines = {}
+    hub._devices = {}
 
     unknown_tracker = types.SimpleNamespace(
         entity_id="device_tracker.unknown", unique_id="aa:bb:cc:dd:ee:ff", domain="device_tracker"
     )
-    unknown_sensor = types.SimpleNamespace(
-        entity_id="sensor.unknown_bandwidth",
-        unique_id="uid/client/aa:bb:cc:dd:ee:ff/download",
+    traffic_sensor = types.SimpleNamespace(
+        entity_id="sensor.unknown_download_rate",
+        unique_id="uid/client/aa:bb:cc:dd:ee:ff/rx_rate",
         domain="sensor",
+        disabled_by=None,
+    )
+    unknown_switch = types.SimpleNamespace(
+        entity_id="switch.unknown_internet",
+        unique_id="uid/client/aa:bb:cc:dd:ee:ff/internet_access",
+        domain="switch",
     )
 
     mock_er = MagicMock()
@@ -2231,10 +2290,10 @@ async def test_async_initialize_hub_cleans_up_unknown_devices(monkeypatch) -> No
     monkeypatch.setattr(
         er,
         "async_entries_for_config_entry",
-        MagicMock(return_value=[unknown_tracker, unknown_sensor]),
+        MagicMock(return_value=[unknown_tracker, traffic_sensor, unknown_switch]),
     )
 
-    # Device does NOT exist in HA — orphan entities should be cleaned up
+    # Device does NOT exist in HA — trackers/switches cleaned up; traffic sensors kept
     mock_dr = MagicMock()
     mock_dr.async_get_devices.return_value = []
     monkeypatch.setattr(dr, "async_get", lambda _: mock_dr)
@@ -2246,7 +2305,11 @@ async def test_async_initialize_hub_cleans_up_unknown_devices(monkeypatch) -> No
 
     assert mock_er.async_remove.call_count == 2
     mock_er.async_remove.assert_any_call("device_tracker.unknown")
-    mock_er.async_remove.assert_any_call("sensor.unknown_bandwidth")
+    mock_er.async_remove.assert_any_call("switch.unknown_internet")
+    assert all(
+        call.args[0] != "sensor.unknown_download_rate"
+        for call in mock_er.async_remove.call_args_list
+    )
 
     # Device never existed, so nothing to remove from the registry
     mock_dr.async_remove_device.assert_not_called()
@@ -2649,6 +2712,8 @@ async def test_known_devices_from_other_integrations_get_entities() -> None:
     hub._entry = SimpleNamespace(entry_id="our-entry")
     hub._options = {"add_all_devices": False}
     hub._settings = {"add_all_devices": False}
+    hub._traffic_clients = {}
+    hub._daily_baselines = {}
     hub._devices = {}
     hub._all_connected_clients = {}
     hub._all_clients_raw = []
@@ -2697,6 +2762,8 @@ async def test_unknown_devices_stay_hidden_when_discovery_is_off() -> None:
     hub._entry = SimpleNamespace(entry_id="our-entry")
     hub._options = {"add_all_devices": False}
     hub._settings = {"add_all_devices": False}
+    hub._traffic_clients = {}
+    hub._daily_baselines = {}
     hub._devices = {}
     hub._all_connected_clients = {}
     hub._all_clients_raw = []

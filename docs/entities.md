@@ -30,5 +30,7 @@ For entities related to optional features, visit their respective pages:
 | [Device Trackers](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/device-trackers) | Per-client device tracking. |
 | [System Sensors](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/system-sensors) | CPU, load, memory, flash, WAN status, and client bandwidth sensors. |
 | [Core Binary Sensors](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/core-binary-sensors) | Fan running, repeater connection state, and parental override binary sensors. |
+| [Client Traffic](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/client-traffic) | Per-client bandwidth sensors and daily Utility Meters. |
+| [Client Traffic Dashboard](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/client-traffic-dashboard) | Lovelace charts view (live rates + daily share pies). |
 | [Core Switches](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/core-switches) | WiFi interface and system LED switches. |
 

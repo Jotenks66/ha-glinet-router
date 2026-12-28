@@ -406,7 +406,7 @@ async def test_sensor_platform_registers_client_sensors() -> None:
     from custom_components.glinet_router.models import ClientDeviceInfo
 
     hub = _sensor_hub()
-    hub.tracked_devices = {"aa:bb:cc:dd:ee:ff": ClientDeviceInfo("aa:bb:cc:dd:ee:ff", "Phone")}
+    hub.traffic_clients = {"aa:bb:cc:dd:ee:ff": ClientDeviceInfo("aa:bb:cc:dd:ee:ff", "Phone")}
     add = MagicMock()
 
     await sensor_platform.async_setup_entry(MagicMock(), _entry(hub), add)

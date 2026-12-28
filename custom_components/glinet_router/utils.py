@@ -1,4 +1,43 @@
-from typing import Any
+from __future__ import annotations
+
+from typing import Any, Literal
+
+ScaleKind = Literal["data_rate", "data_size"]
+
+
+def scale_byte_value(value: int | float | None, kind: ScaleKind) -> tuple[float | None, str | None]:
+    """Scale a byte-based value for display (B / KB / MB / GB).
+
+    Rates use binary KB/s·MB/s·GB/s; sizes use B·KB·MB·GB. Returns
+    ``(None, None)`` when the input is missing.
+    """
+    if value is None:
+        return None, None
+    try:
+        amount = float(value)
+    except TypeError, ValueError:
+        return None, None
+    if amount < 0:
+        amount = 0.0
+
+    units = ("B/s", "KB/s", "MB/s", "GB/s") if kind == "data_rate" else ("B", "KB", "MB", "GB")
+    scaled = amount
+    unit_index = 0
+    while scaled >= 1024 and unit_index < len(units) - 1:
+        scaled /= 1024
+        unit_index += 1
+    if unit_index == 0:
+        return round(scaled), units[unit_index]
+    return round(scaled, 2), units[unit_index]
+
+
+def format_byte_value(value: int | float | None, kind: ScaleKind) -> str | None:
+    scaled, unit = scale_byte_value(value, kind)
+    if scaled is None or unit is None:
+        return None
+    if isinstance(scaled, float) and scaled != int(scaled):
+        return f"{scaled:.2f} {unit}"
+    return f"{int(scaled)} {unit}"
 
 
 def compute_mac_offset(mac: str, delta: int, sep: str = ":") -> str:

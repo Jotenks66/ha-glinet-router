@@ -1,0 +1,49 @@
+# OPTIONAL — ApexCharts pie / stacked bar (manual entity list)
+#
+# Daily volume → MB, live rates → KB/s
+# Example entity_ids: replace them with yours.
+
+type: vertical-stack
+cards:
+  - type: custom:apexcharts-card
+    chart_type: pie
+    header:
+      show: true
+      title: Today's download share (manual)
+      show_states: true
+    all_series_config:
+      transform: "return Number(x) / 1048576;"
+      unit: MB
+      float_precision: 2
+    series:
+      - entity: sensor.phone_daily_download
+        name: Phone
+      - entity: sensor.laptop_daily_download
+        name: Laptop
+      - entity: sensor.server_daily_download
+        name: Server
+
+  - type: custom:apexcharts-card
+    header:
+      show: true
+      title: Today's download (stacked bar, manual)
+      show_states: true
+    stacked: true
+    graph_span: 5m
+    all_series_config:
+      type: column
+      opacity: 0.85
+      stroke_width: 0
+      float_precision: 2
+      group_by:
+        func: last
+        duration: 5m
+      transform: "return Number(x) / 1048576;"
+      unit: MB
+    series:
+      - entity: sensor.phone_daily_download
+        name: Phone
+      - entity: sensor.laptop_daily_download
+        name: Laptop
+      - entity: sensor.server_daily_download
+        name: Server

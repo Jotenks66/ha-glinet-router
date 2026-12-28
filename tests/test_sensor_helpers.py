@@ -1418,7 +1418,8 @@ def test_client_sensor_value_tracks_device() -> None:
         device_mac="aa",
         device_info={},
         router_device_id="dev",
-        tracked_devices={"aa:bb:cc:dd:ee:ff": device},
+        tracked_devices={},
+        traffic_clients={"aa:bb:cc:dd:ee:ff": device},
     )
     description = next(d for d in CLIENT_DIAGNOSTIC_SENSORS if d.key == "ip_address")
     sensor = ClientSensor(hub, device, description)

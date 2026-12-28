@@ -267,6 +267,12 @@
       "total_tx": {
         "name": "Total upload"
       },
+      "daily_rx": {
+        "name": "Daily download"
+      },
+      "daily_tx": {
+        "name": "Daily upload"
+      },
       "ip_address": {
         "name": "IP address"
       },

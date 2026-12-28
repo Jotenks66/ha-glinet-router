@@ -1,0 +1,17 @@
+# OPTIONAL — only if you still want Home Assistant Utility Meters.
+#
+# The integration now exposes Daily download / Daily upload sensors with a
+# local midnight reset, so the Client Traffic dashboard does NOT need these.
+#
+# Keep this file only if you prefer HA helpers for other automations.
+
+utility_meter:
+  phone_daily_download:
+    source: sensor.phone_total_download
+    cycle: daily
+    name: Phone daily download (helper)
+
+  phone_daily_upload:
+    source: sensor.phone_total_upload
+    cycle: daily
+    name: Phone daily upload (helper)

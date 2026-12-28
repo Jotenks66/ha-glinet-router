@@ -12,6 +12,7 @@ from homeassistant.components.device_tracker.const import (
     DEFAULT_CONSIDER_HOME,
 )
 from homeassistant.components.device_tracker.const import DOMAIN as TRACKER_DOMAIN
+from homeassistant.components.sensor.const import DOMAIN as SENSOR_DOMAIN
 from homeassistant.const import (
     CONF_HOST,
     CONF_PASSWORD,
@@ -28,7 +29,9 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo, format_mac
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 from homeassistant.util.dt import utcnow
 
 from .api import (
@@ -74,6 +77,7 @@ from .const import (
     FEATURE_WG_SERVER,
     FEATURE_ZEROTIER,
     LEGACY_CELLULAR_SENSOR_KEYS,
+    LEGACY_SENSOR_UNIQUE_ID_PREFIXES,
     SUPERSEDED_CELLULAR_SENSOR_KEYS,
 )
 from .coordinator_helpers import (
@@ -149,6 +153,11 @@ class GLinetHub(DataUpdateCoordinator[None]):
         self._serial_number = "UNKNOWN"
 
         self._devices: dict[str, ClientDeviceInfo] = {}
+        # Always populated from online clients for per-client traffic sensors,
+        # independent of Discover unknown devices / device-tracker gating.
+        self._traffic_clients: dict[str, ClientDeviceInfo] = {}
+        self._daily_baselines: dict[str, dict[str, Any]] = {}
+        self._daily_store: Store[dict[str, Any]] | None = None
         self._all_connected_clients: dict[str, dict[str, Any]] = {}
         self._all_clients_raw: list[dict[str, Any]] = []
         self._wifi_ifaces: dict[str, WifiInterface] = {}
@@ -245,6 +254,18 @@ class GLinetHub(DataUpdateCoordinator[None]):
     def parallel_requests(self) -> bool:
         return bool(self._settings.get(CONF_PARALLEL_REQUESTS, DEFAULT_PARALLEL_REQUESTS))
 
+    _CLIENT_TRAFFIC_SENSOR_KEYS = frozenset(
+        {
+            "rx_rate",
+            "tx_rate",
+            "total_rx",
+            "total_tx",
+            "daily_rx",
+            "daily_tx",
+            "ip_address",
+        }
+    )
+
     @staticmethod
     def _extract_mac_from_entry(entry: RegistryEntry) -> str | None:
         if entry.domain == TRACKER_DOMAIN:
@@ -254,6 +275,57 @@ class GLinetHub(DataUpdateCoordinator[None]):
             if len(parts) >= 4 and parts[2]:
                 return parts[2]
         return None
+
+    @classmethod
+    def _is_client_traffic_sensor(cls, unique_id: str) -> bool:
+        if not unique_id.startswith("uid/client/"):
+            return False
+        parts = unique_id.split("/")
+        return len(parts) == 4 and parts[3] in cls._CLIENT_TRAFFIC_SENSOR_KEYS
+
+    def _device_has_traffic_sensors(self, entity_registry: er.EntityRegistry, mac: str) -> bool:
+        prefix = f"uid/client/{mac}/"
+        return any(
+            entry.unique_id.startswith(prefix) and self._is_client_traffic_sensor(entry.unique_id)
+            for entry in er.async_entries_for_config_entry(entity_registry, self._entry.entry_id)
+        )
+
+    def _migrate_sensor_registry(self, entity_registry: er.EntityRegistry) -> None:
+        """Re-attach sensors registered before 1.7.0 and enable client rates.
+
+        1.7.0 changed every unique ID without migrating the registry, which
+        orphans the old sensors and registers duplicates with a ``_2`` suffix.
+        The old entry owns the entity ID and history, so it wins over a duplicate.
+        """
+        sensors = {
+            entry.unique_id: entry
+            for entry in er.async_entries_for_config_entry(entity_registry, self._entry.entry_id)
+            if entry.domain == SENSOR_DOMAIN
+        }
+        for unique_id, entry in list(sensors.items()):
+            for old_prefix, new_prefix in LEGACY_SENSOR_UNIQUE_ID_PREFIXES.items():
+                if not unique_id.startswith(old_prefix):
+                    continue
+                new_unique_id = new_prefix + unique_id.removeprefix(old_prefix)
+                duplicate = sensors.get(new_unique_id)
+                if duplicate is not None:
+                    entity_registry.async_remove(duplicate.entity_id)
+                _LOGGER.debug("Migrating %s to unique ID %s", entry.entity_id, new_unique_id)
+                del sensors[unique_id]
+                sensors[new_unique_id] = entity_registry.async_update_entity(
+                    entry.entity_id, new_unique_id=new_unique_id
+                )
+                break
+
+        # Stock 1.7.0 registers the client rates disabled, and the registry keeps
+        # that even though they are now enabled by default. A sensor the user
+        # disabled is marked differently and stays disabled.
+        for unique_id, entry in sensors.items():
+            if (
+                self._is_client_traffic_sensor(unique_id)
+                and entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+            ):
+                entity_registry.async_update_entity(entry.entity_id, disabled_by=None)
 
     def _wan_status_entity_selected(self, unique_id: str) -> bool:
         prefix = f"uid/{self.device_mac}/"
@@ -305,7 +377,10 @@ class GLinetHub(DataUpdateCoordinator[None]):
         if not self._late_init_complete:
             await self._async_load_router_info()
 
+        await self._async_load_daily_baselines()
+
         entity_registry = er.async_get(self.hass)
+        self._migrate_sensor_registry(entity_registry)
         track_entries: list[RegistryEntry] = er.async_entries_for_config_entry(
             entity_registry, self._entry.entry_id
         )
@@ -425,12 +500,19 @@ class GLinetHub(DataUpdateCoordinator[None]):
                         d.config_entry_id != self._entry.entry_id for d in devices
                     ):
                         if not self._unknown_device_allowed(mac):
+                            # Per-client traffic sensors are always exposed, even when
+                            # Discover unknown devices is off. Only strip trackers and
+                            # access-control entities for unknown MACs.
+                            if self._is_client_traffic_sensor(entry.unique_id):
+                                continue
                             _LOGGER.debug(
                                 "Removing unknown device entity %s (discovery disabled)",
                                 entry.entity_id,
                             )
                             entity_registry.async_remove(entry.entity_id)
-                            if device:
+                            if device and not self._device_has_traffic_sensors(
+                                entity_registry, mac
+                            ):
                                 _LOGGER.debug(
                                     "Removing unknown device %s (discovery disabled)",
                                     device.name or mac,
@@ -1143,12 +1225,13 @@ class GLinetHub(DataUpdateCoordinator[None]):
             # A device Home Assistant already knows (a smart plug, a camera hub)
             # should get router entities even when "Discover unknown devices" is
             # off; that option is about strangers, not about known hardware.
+            # Our own devices do not count: the traffic sensors create one for
+            # every client, which would make every stranger look known.
             existing_devices = dev_reg.async_get_devices(
                 connections={(CONNECTION_NETWORK_MAC, format_mac(device_mac))}
             )
-            existing_device = existing_devices[0] if existing_devices else None
 
-            if not existing_device:
+            if all(d.config_entry_id == self._entry.entry_id for d in existing_devices):
                 if not self._unknown_device_allowed(device_mac):
                     continue
                 device_is_known = False
@@ -1161,11 +1244,83 @@ class GLinetHub(DataUpdateCoordinator[None]):
             device.apply_update(dev_info)
             self._devices[device_mac] = device
 
+        new_traffic = self._sync_traffic_clients(connected_devices)
+
         async_dispatcher_send(self.hass, self.event_device_updated)
         if new_device:
             async_dispatcher_send(self.hass, self.event_device_added)
+        if new_traffic:
+            async_dispatcher_send(self.hass, self.event_traffic_clients_updated)
 
         await self._async_cleanup_stale_devices()
+
+    def _sync_traffic_clients(self, connected_devices: dict[str, dict[str, Any]]) -> bool:
+        """Keep per-client traffic state for every tracked or online client.
+
+        Traffic sensors use this map and are not gated by Discover unknown devices.
+        Returns True when at least one new MAC was added.
+        """
+        consider_home = int(
+            self._settings.get(CONF_CONSIDER_HOME, DEFAULT_CONSIDER_HOME.total_seconds())
+        )
+        new_client = not self._devices.keys() <= self._traffic_clients.keys()
+        self._traffic_clients.update(self._devices)
+        for mac, info in connected_devices.items():
+            if mac in self._devices:
+                continue
+            if mac not in self._traffic_clients:
+                device = ClientDeviceInfo(mac)
+                device.apply_update(info)
+                self._traffic_clients[mac] = device
+                new_client = True
+            else:
+                self._traffic_clients[mac].apply_update(info)
+        for mac, device in self._traffic_clients.items():
+            if mac not in connected_devices:
+                device.apply_update(None, consider_home)
+
+        if self._refresh_daily_totals() and self.hass is not None:
+            self.hass.async_create_task(self._async_save_daily_baselines())
+        return new_client
+
+    async def _async_load_daily_baselines(self) -> None:
+        self._daily_store = Store(
+            self.hass,
+            1,
+            f"{DOMAIN}.{self._entry.entry_id}.daily_traffic",
+        )
+        data = await self._daily_store.async_load()
+        clients = data.get("clients") if isinstance(data, dict) else None
+        self._daily_baselines = dict(clients) if isinstance(clients, dict) else {}
+
+    async def _async_save_daily_baselines(self) -> None:
+        if self._daily_store is None:
+            return
+        await self._daily_store.async_save({"clients": self._daily_baselines})
+
+    def _refresh_daily_totals(self) -> bool:
+        """Recompute per-client daily rx/tx from lifetime totals vs midnight baselines."""
+        today = dt_util.now().date().isoformat()
+        changed = False
+        for mac, device in self._traffic_clients.items():
+            entry = self._daily_baselines.get(mac)
+            if entry is None or entry.get("day") != today:
+                entry = self._daily_baselines[mac] = {"day": today}
+                changed = True
+
+            daily: dict[str, int | None] = {}
+            for key, total in (("baseline_rx", device.total_rx), ("baseline_tx", device.total_tx)):
+                if total is None:
+                    daily[key] = None
+                    continue
+                # Anchor on the first known total of the day, and again whenever
+                # the router's counter goes backwards (reboot or overflow).
+                if key not in entry or total < entry[key]:
+                    entry[key] = total
+                    changed = True
+                daily[key] = total - entry[key]
+            device.set_daily_totals(daily["baseline_rx"], daily["baseline_tx"])
+        return changed
 
     async def _async_cleanup_stale_devices(self) -> None:
         cleanup_minutes = self._settings.get(CONF_CLEANUP_DEVICES, 0)
@@ -2384,6 +2539,11 @@ class GLinetHub(DataUpdateCoordinator[None]):
         return self._devices
 
     @property
+    def traffic_clients(self) -> dict[str, ClientDeviceInfo]:
+        """Online (and recently seen) clients used for bandwidth/IP sensors."""
+        return self._traffic_clients
+
+    @property
     def wifi_interfaces(self) -> dict[str, WifiInterface]:
         return self._wifi_ifaces
 
@@ -2651,6 +2811,10 @@ class GLinetHub(DataUpdateCoordinator[None]):
     @property
     def event_device_updated(self) -> str:
         return f"{DOMAIN}-device-update-{self._factory_mac}"
+
+    @property
+    def event_traffic_clients_updated(self) -> str:
+        return f"{DOMAIN}-traffic-clients-updated-{self._factory_mac}"
 
     @property
     def event_networks_updated(self) -> str:

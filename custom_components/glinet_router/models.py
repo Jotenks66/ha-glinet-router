@@ -583,6 +583,8 @@ class ClientDeviceInfo:
         self._tx_rate: int | None = None
         self._total_rx: int | None = None
         self._total_tx: int | None = None
+        self._daily_rx: int | None = None
+        self._daily_tx: int | None = None
         self._is_known = True
 
     def apply_update(self, dev_info: dict[str, Any] | None = None, consider_home: int = 0) -> None:
@@ -609,6 +611,7 @@ class ClientDeviceInfo:
             self._tx_rate = get_first_int(dev_info, ("tx",))
             self._total_rx = get_first_int(dev_info, ("total_rx",))
             self._total_tx = get_first_int(dev_info, ("total_tx",))
+            # Daily counters are owned by the hub (midnight baselines).
         else:
             # No fresh device info from the router this poll cycle. Keep the
             # current connectivity state but let the consider_home grace
@@ -619,6 +622,12 @@ class ClientDeviceInfo:
 
         if not self._connected:
             self._ip_address = None
+            self._rx_rate = 0 if self._rx_rate is not None else None
+            self._tx_rate = 0 if self._tx_rate is not None else None
+
+    def set_daily_totals(self, daily_rx: int | None, daily_tx: int | None) -> None:
+        self._daily_rx = daily_rx
+        self._daily_tx = daily_tx
 
     @property
     def is_connected(self) -> bool:
@@ -659,6 +668,14 @@ class ClientDeviceInfo:
     @property
     def total_tx(self) -> int | None:
         return self._total_tx
+
+    @property
+    def daily_rx(self) -> int | None:
+        return self._daily_rx
+
+    @property
+    def daily_tx(self) -> int | None:
+        return self._daily_tx
 
     @property
     def is_known(self) -> bool:

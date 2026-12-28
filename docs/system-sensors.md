@@ -27,27 +27,37 @@ The integration exposes system status sensors that are always available regardle
 | --- | --- | --- |
 | **WAN status (per interface)** | `kmwan/get_status` | One sensor per detected WAN interface (e.g., Ethernet 1, Ethernet 2, Repeater, Cellular, Tethering). Reports `Up`, `Down`, or `Unknown`. Specific interfaces and protocols (IPv4/IPv6) can be configured via the **WAN Status Monitors** option in the options flow. |
 | **Connected clients** | `clients/get_list`, filtered on `online` | Count of currently online tracked clients. Unitless: Home Assistant has no unit for a count, and giving it one would break its long-term statistics. |
+| **WAN download rate** | `clients/get_list` → sum of `rx` | Sum of current download rates across all online clients reported by the router. |
+| **WAN upload rate** | `clients/get_list` → sum of `tx` | Sum of current upload rates across all online clients reported by the router. |
+| **WAN total download** | `clients/get_list` → sum of `total_rx` | Sum of cumulative download counters across all online clients. |
+| **WAN total upload** | `clients/get_list` → sum of `total_tx` | Sum of cumulative upload counters across all online clients. |
 
 ## Client Bandwidth
 
-Each tracked client includes diagnostic sensors attached to the client device:
+Every online client reported by `clients/get_list` gets its own device with bandwidth sensors. This does **not** require **Discover unknown devices** (that option only gates device trackers and access-control entities). Values come directly from the client list — there is no separate traffic endpoint and no client-side rate estimation from byte deltas.
 
-| Entity | Notes |
-| --- | --- |
-| **Download rate** | Current download bandwidth. **Disabled by default** — it changes on every poll and is rarely wanted. |
-| **Upload rate** | Current upload bandwidth. **Disabled by default.** |
-| **Total download** | Cumulative bytes downloaded by this client. `total_increasing`, so it works with the utility meter helper and long-term statistics. Enabled by default. |
-| **Total upload** | Cumulative bytes uploaded by this client. Enabled by default. |
-| **IP address** | Current IP address of the client. |
+| Entity | Source field | Notes |
+| --- | --- | --- |
+| **Download rate** | `rx` | Current download bandwidth in B/s. `friendly` attribute shows KB/s·MB/s as needed. |
+| **Upload rate** | `tx` | Current upload bandwidth in B/s. Same. |
+| **Total download** | `total_rx` | Cumulative download in bytes (`TOTAL_INCREASING`). |
+| **Total upload** | `total_tx` | Cumulative upload in bytes (`TOTAL_INCREASING`). |
+| **Daily download** | derived | Bytes since local midnight (`TOTAL`, resets daily). |
+| **Daily upload** | derived | Bytes since local midnight (`TOTAL`, resets daily). |
+| **IP address** | `ip` | Current IP address of the client (diagnostic). |
 
-These sensors are created only when the router reports bandwidth fields in the
-client list. Rates come straight from the router's `rx`/`tx` fields and are
-`None` when the router does not report them; the integration does not derive
-them from poll-to-poll deltas. Byte counters are rounded to the nearest
-kilobyte so the recorder stores a row only when the value meaningfully changes.
+Rates and totals are `None` when the router omits those fields for a given client. Total and daily
+counters are rounded to the nearest kilobyte so the recorder stores a row only when the value
+meaningfully changes.
+
+Sensors registered before 1.7.0 keep their entity ID and history: their old unique IDs are migrated
+when the integration starts.
+
+For stacked charts and pies, see [Client Traffic Dashboard](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/client-traffic-dashboard).
 
 ## Related Pages
 
+- [Client Traffic](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/client-traffic) — Daily Utility Meters and download/upload share pie charts.
 - [Entity Reference parent page](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/entities)
 - [Switches](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/core-switches) — WiFi and LED core switches.
 - [Binary Sensors](https://github.com/vithurshanselvarajah/ha-glinet-router/wiki/core-binary-sensors) — Fan status, repeater, and parental override sensors.
